@@ -2,8 +2,9 @@
  *  LEAD RELAY  (Vercel serverless function, served at /api/lead)
  * ----------------------------------------------------------------------------
  *  The calculator POSTs the lead here (same origin, so no CORS issues), and
- *  this function forwards it server-side to the CRM webhook in GHL_WEBHOOK_URL
- *  (a GoHighLevel workflow "Inbound Webhook" trigger URL).
+ *  this function forwards it server-side to the webhook in LEAD_WEBHOOK_URL
+ *  (the Make scenario "Pricing Calculator Leads", which feeds GoHighLevel).
+ *  GHL_WEBHOOK_URL is still read as a fallback for older deployments.
  *
  *  Keeping the webhook URL server-side also means it never ships in the
  *  public JS bundle.
@@ -15,9 +16,9 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const target = process.env.GHL_WEBHOOK_URL;
+  const target = process.env.LEAD_WEBHOOK_URL || process.env.GHL_WEBHOOK_URL;
   if (!target) {
-    console.error('GHL_WEBHOOK_URL is not set.');
+    console.error('LEAD_WEBHOOK_URL is not set.');
     return res.status(500).json({ error: 'Lead destination is not configured.' });
   }
 

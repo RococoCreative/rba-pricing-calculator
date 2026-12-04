@@ -5,28 +5,20 @@
  *  this file never needs editing to change prices.
  *
  *  FORMULA:
- *    subtotal = (baseCostPerSqft × size.sqft)
- *             + standardAllowance
- *             + sum(selected must-have prices)
+ *    home low   = size.sqft × selection level low  $/sq ft   (band per track)
+ *    home high  = size.sqft × selection level high $/sq ft
  *
- *    figure   = subtotal × style × finish × location
- *
- *    low  = figure × (1 − rangeSpread)
- *    high = figure × (1 + rangeSpread)
+ *    low  = home low  + sum(selected add-on lows)
+ *    high = home high + sum(selected add-on highs)
  *
  *  Unanswered questions (null) fall back to `estimateDefaults`, so the live
- *  estimate always has a figure. Unknown keys fall back to ×1 / $0.
+ *  estimate always has a figure. Unknown add-on keys count as $0.
  * ========================================================================== */
 
 import {
-  baseCostPerSqft,
-  standardAllowance,
-  styles,
+  selectionLevels,
   sizeTiers,
-  finishMultiplier,
-  addOns as addOnPrices,
-  locationMultipliers,
-  rangeSpread,
+  addOns as addOnRanges,
   estimateDefaults,
 } from '../config/pricingConfig.js';
 
@@ -34,47 +26,35 @@ import {
  * Calculate the estimate from a set of user selections.
  *
  * @param {Object} selections
- * @param {string|null} selections.style    - style key (e.g. "modern")
- * @param {string|null} selections.size     - size tier key (e.g. "spacious")
- * @param {string|null} selections.finish   - finish key (e.g. "ultraLuxury")
- * @param {string[]}    selections.addOns   - array of must-have keys
- * @param {string|null} selections.location - location key (e.g. "gtaCore")
- * @returns {{ low:number, high:number, figure:number, subtotal:number }}
+ * @param {string|null} selections.track  - 'gta' or 'cottage'
+ * @param {string|null} selections.size   - size tier key (e.g. "spacious")
+ * @param {string|null} selections.level  - selection level key (e.g. "select")
+ * @param {string[]}    selections.addOns - array of add-on keys
+ * @returns {{ low:number, high:number, sqft:number, perSqft:[number,number],
+ *             homeLow:number, homeHigh:number, addOnsLow:number, addOnsHigh:number }}
  */
-export function calculateEstimate({
-  style = null,
-  size = null,
-  finish = null,
-  addOns = [],
-  location = null,
-} = {}) {
-  const pick = (value, field) => value ?? estimateDefaults[field];
+export function calculateEstimate({ track = null, size = null, level = null, addOns = [] } = {}) {
+  const tier = sizeTiers[size] ?? sizeTiers[estimateDefaults.size];
+  const tierLevel = selectionLevels[level] ?? selectionLevels[estimateDefaults.level];
+  const perSqft = tierLevel.perSqft[track] ?? tierLevel.perSqft[estimateDefaults.track]; // [low, high] $/sq ft
 
-  // --- Look up each selected value (unknown keys default safely) ---
-  const sqft =
-    sizeTiers[pick(size, 'size')]?.sqft ?? sizeTiers[estimateDefaults.size].sqft; // sqft
-  const addOnsTotal = addOns.reduce(
-    (sum, key) => sum + (addOnPrices[key]?.price ?? 0),
-    0
-  ); // $
+  const sqft = tier.sqft;
+  const homeLow = sqft * perSqft[0];
+  const homeHigh = sqft * perSqft[1];
 
-  // --- Step 1: additive subtotal (everything in flat dollars) ---
-  const subtotal = baseCostPerSqft * sqft + standardAllowance + addOnsTotal;
+  const addOnsLow = addOns.reduce((sum, key) => sum + (addOnRanges[key]?.low ?? 0), 0);
+  const addOnsHigh = addOns.reduce((sum, key) => sum + (addOnRanges[key]?.high ?? 0), 0);
 
-  // --- Step 2: apply the multipliers ---
-  const styleMult = styles[pick(style, 'style')]?.multiplier ?? 1; // ×N
-  const finishMult = finishMultiplier[pick(finish, 'finish')]?.multiplier ?? 1; // ×N
-  const locationMult = locationMultipliers[pick(location, 'location')]?.multiplier ?? 1; // ×N
-
-  const figure = subtotal * styleMult * finishMult * locationMult;
-
-  // --- Step 3: spread into a ±rangeSpread range ---
-  // Deliberately NOT rounded to clean numbers — slightly irregular figures
-  // (e.g. $1,042,000) read as more credible than $1,000,000.
-  const low = Math.round(figure * (1 - rangeSpread));
-  const high = Math.round(figure * (1 + rangeSpread));
-
-  return { low, high, figure: Math.round(figure), subtotal };
+  return {
+    low: homeLow + addOnsLow,
+    high: homeHigh + addOnsHigh,
+    sqft,
+    perSqft,
+    homeLow,
+    homeHigh,
+    addOnsLow,
+    addOnsHigh,
+  };
 }
 
 /**

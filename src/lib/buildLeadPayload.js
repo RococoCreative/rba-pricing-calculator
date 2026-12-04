@@ -5,52 +5,75 @@
  *  labels and shapes the JSON we POST to the lead webhook.
  *
  *  Default destination: /api/lead (api/lead.js), a same-origin relay that
- *  forwards to the GoHighLevel Inbound Webhook in GHL_WEBHOOK_URL. Set
- *  VITE_LEAD_WEBHOOK_URL only to POST somewhere else directly (e.g. Make).
+ *  forwards to the Make webhook in LEAD_WEBHOOK_URL ("Pricing Calculator
+ *  Leads"), which creates the contact in GoHighLevel. Set
+ *  VITE_LEAD_WEBHOOK_URL only to POST somewhere else directly.
  *
  *  ⚠️  CRM FORMAT NOTE — read before changing:
- *      The downstream CRM mapping expects:
- *        • `addOns`     as a comma-separated STRING ("Outdoor Living, Pool"),
- *                       NOT an array. Sending an array breaks that field.
- *        • Every answer (`homeStyle`, `homeSize`, `finishTier`, `location`,
- *          `lotStatus`, `timeline`) as its readable LABEL, not the key.
+ *        • `tags`   is an ARRAY of strings, ready for GHL's tags field.
+ *        • `addOns` is a comma-separated STRING ("Bunkie, Dock"), not an array.
+ *        • Every answer is sent as its readable LABEL, not the internal key.
  *      If the CRM field format ever changes, adjust it HERE only.
  * ========================================================================== */
 
-import { sizeTiers } from '../config/pricingConfig.js';
 import { formatRange } from './calculateEstimate.js';
 import { selectionLabels } from './buildBreakdown.js';
+import { projectTypes, markets, reps, audienceTag, sourceTag } from '../config/tracks.js';
+import { trackOf, bandLabel } from '../config/questions.js';
+
+/** CRM tags for a lead: audience, market (from location), interest, source. */
+export function buildTags(selections) {
+  return [
+    audienceTag,
+    markets[trackOf(selections)]?.tag,
+    projectTypes[selections.projectType]?.tag,
+    sourceTag,
+  ].filter(Boolean);
+}
 
 /**
- * Build the exact JSON body to POST to the webhook from the user's selections,
- * contact info, and computed estimate. Converts internal keys to the readable
- * labels the CRM expects.
+ * Build the exact JSON body to POST to the webhook. Works for both paths:
+ * a custom-home lead (with `estimate`) and a renovation enquiry (without).
  *
  * @param {Object} args
- * @param {Object} args.contact    - { firstName, lastName, email, phone }
- * @param {Object} args.selections - { style, size, finish, addOns, location, lot, timeline }
- * @param {Object} args.estimate   - { low, high }
+ * @param {Object} args.contact    - { firstName, lastName, email, phone, message? }
+ * @param {Object} args.selections - full selections object from App.jsx
+ * @param {Object} [args.estimate] - output of calculateEstimate (custom homes only)
  * @returns {Object} payload ready to JSON.stringify
  */
-export function buildLeadPayload({ contact, selections, estimate }) {
+export function buildLeadPayload({ contact, selections, estimate = null }) {
   const labels = selectionLabels(selections);
+  const track = trackOf(selections);
 
-  return {
+  const payload = {
     firstName: contact.firstName.trim(),
     lastName: contact.lastName.trim(),
     email: contact.email.trim(),
     phone: (contact.phone ?? '').trim(), // optional
-    homeStyle: labels.style, // e.g. "Modern"
-    homeSize: labels.size, // e.g. "Spacious (3,500–5,000 sq ft)"
-    squareFootage: sizeTiers[selections.size]?.sqft ?? null, // number used in the math
-    finishTier: labels.finish, // readable label, e.g. "Ultra-Luxury"
+    projectType: labels.projectType, // "New custom home" | "Renovation or addition"
+    market: labels.market, // "Greater Toronto Area" | "Cottage Country"
+    salesRep: reps[markets[track]?.rep]?.name ?? '', // who follows up, by market
+    tags: buildTags(selections), // ARRAY, e.g. ["audience:homeowner", "market:gta", ...]
+  };
+
+  if (selections.projectType === 'renovation') {
+    return { ...payload, message: (contact.message ?? '').trim() };
+  }
+
+  return {
+    ...payload,
+    location: labels.location, // e.g. "Toronto Core" or "Other: Kawartha Lakes"
+    homeStyle: labels.style, // e.g. "Transitional"
+    homeSize: labels.size, // e.g. "Spacious (2,000–5,000 sq ft)"
+    squareFootage: estimate?.sqft ?? null, // representative sqft used in the math
+    selectionLevel: labels.level, // e.g. "Select"
+    pricePerSqFt: selections.level ? bandLabel(selections.level, track) : '', // e.g. "$550–$700"
     addOns: labels.addOns, // comma-joined STRING (never an array)
-    location: labels.location, // readable label, e.g. "GTA Core"
     lotStatus: labels.lot, // e.g. "Knockdown & rebuild"
-    timeline: labels.timeline, // e.g. "Within 6 months"
-    estimateLow: estimate.low, // number
-    estimateHigh: estimate.high, // number
-    estimateRange: formatRange(estimate.low, estimate.high), // "$1,977,388 – $2,568,332", ready for emails
+    timeline: labels.timeline, // e.g. "0–6 months"
+    estimateLow: estimate?.low ?? null, // number
+    estimateHigh: estimate?.high ?? null, // number
+    estimateRange: estimate ? formatRange(estimate.low, estimate.high) : '', // ready for emails
   };
 }
 

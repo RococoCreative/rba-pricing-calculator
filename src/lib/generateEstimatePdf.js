@@ -28,8 +28,18 @@ const DISCLAIMER =
  * @param {Object} args.contact   - { firstName, lastName, ... }
  * @param {Object} args.estimate  - { low, high }
  * @param {Array}  args.breakdown - [{ label, value }, ...]
+ * @param {Array}  [args.math]    - [{ label, detail, value }, ...] the $/sq ft math
  */
-export function generateEstimatePdf({ contact, estimate, breakdown }) {
+export function generateEstimatePdf({ contact, estimate, breakdown, math = [] }) {
+  const mathRows = math
+    .map(
+      (r) =>
+        `<tr><td class="lbl"><strong>${escapeHtml(r.label)}</strong><br />${escapeHtml(
+          r.detail
+        )}</td><td class="val">${escapeHtml(r.value)}</td></tr>`
+    )
+    .join('');
+
   const rows = breakdown
     .map(
       (r) =>
@@ -63,6 +73,9 @@ export function generateEstimatePdf({ contact, estimate, breakdown }) {
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
   td { padding: 11px 0; border-bottom: 1px solid #e6e5e1; vertical-align: top; }
   td.lbl { color: #5c5b58; width: 40%; }
+  td.lbl strong { color: #1b1b1b; }
+  table.math { margin-bottom: 20px; }
+  table.math td.lbl { width: 60%; }
   td.val { text-align: right; font-weight: 700; }
   .disclaimer { margin-top: 32px; font-size: 11px; color: #6b6a66; line-height: 1.6; border-top: 1px solid #e6e5e1; padding-top: 16px; }
   @media print { body { margin: 24px; } .range-box { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
@@ -79,6 +92,7 @@ export function generateEstimatePdf({ contact, estimate, breakdown }) {
     <div class="range">${escapeHtml(formatRange(estimate.low, estimate.high))}</div>
   </div>
 
+  ${mathRows ? `<table class="math">${mathRows}</table>` : ''}
   <table>${rows}</table>
 
   <div class="disclaimer">${escapeHtml(DISCLAIMER)}</div>

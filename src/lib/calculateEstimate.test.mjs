@@ -1,116 +1,159 @@
-/* Quick math verification for calculateEstimate.
+/* Quick verification of the pricing math, question flow, and CRM payload.
  * Run with:  npm run calc:test
  * This is a manual sanity check (no test framework needed). */
 
+import fs from 'node:fs';
 import { calculateEstimate, formatRange } from './calculateEstimate.js';
 import {
-  baseCostPerSqft,
-  standardAllowance,
-  styles,
+  selectionLevels,
   sizeTiers,
-  finishMultiplier,
+  styles,
   addOns,
-  locationMultipliers,
-  rangeSpread,
+  addOnsByTrack,
+  locations,
   estimateDefaults,
 } from '../config/pricingConfig.js';
-import { buildLeadPayload } from './buildLeadPayload.js';
-import { questions } from '../config/questions.js';
+import { buildLeadPayload, buildTags } from './buildLeadPayload.js';
+import { buildMath } from './buildBreakdown.js';
+import { getQuestions, isAnswered, trackOf, bandLabel } from '../config/questions.js';
+import { projectTypes, markets, reps } from '../config/tracks.js';
 
 let failures = 0;
-const approx = (a, b, eps = 1) => Math.abs(a - b) <= eps;
 function check(name, condition, detail = '') {
   const status = condition ? 'PASS' : 'FAIL';
   if (!condition) failures++;
   console.log(`[${status}] ${name}${detail ? '  — ' + detail : ''}`);
 }
 
-console.log('\n=== calculateEstimate math verification ===\n');
+console.log('\n=== Pricing calculator verification ===\n');
 
 // ---------------------------------------------------------------------------
-// Case 1: baseline answers, no must-haves
+// Case 1: home only = sqft × $/sq ft band
 // ---------------------------------------------------------------------------
-const c1 = calculateEstimate({
-  style: 'modern',
-  size: 'spacious',
-  finish: 'luxury', // ×1.00
-  addOns: [],
-  location: 'ottawa', // ×1.00
-});
-const subtotal1 = baseCostPerSqft * sizeTiers.spacious.sqft + standardAllowance;
-const figure1 = subtotal1 * styles.modern.multiplier;
-console.log('Case 1 (baseline):', c1, '→', formatRange(c1.low, c1.high));
-check('Case 1 subtotal = base × sqft + allowance', approx(c1.subtotal, subtotal1), `${c1.subtotal} vs ${subtotal1}`);
-check('Case 1 figure = subtotal × style', approx(c1.figure, Math.round(figure1)));
-check('Case 1 low = figure × (1 - spread)', approx(c1.low, Math.round(figure1 * (1 - rangeSpread))));
-check('Case 1 high = figure × (1 + spread)', approx(c1.high, Math.round(figure1 * (1 + rangeSpread))));
+const c1 = calculateEstimate({ track: 'gta', size: 'spacious', level: 'select', addOns: [] });
+const [l1, h1] = selectionLevels.select.perSqft.gta;
+console.log('Case 1 (home only):', formatRange(c1.low, c1.high));
+check('Case 1 low = sqft × band low', c1.low === sizeTiers.spacious.sqft * l1, `${c1.low}`);
+check('Case 1 high = sqft × band high', c1.high === sizeTiers.spacious.sqft * h1, `${c1.high}`);
+check('Case 1 no add-ons', c1.addOnsLow === 0 && c1.addOnsHigh === 0);
 
 // ---------------------------------------------------------------------------
-// Case 2: full hand-computed build with must-haves and all multipliers
+// Case 2: cottage build with add-ons, hand-computed
 // ---------------------------------------------------------------------------
-const sel2 = {
-  style: 'cottage',
-  size: 'estate',
-  finish: 'ultraLuxury',
-  addOns: ['outdoorLiving', 'poolCabana', 'boathouse'],
-  location: 'cottageCountry',
-};
+const sel2 = { track: 'cottage', size: 'estate', level: 'luxury', addOns: ['bunkie', 'boathouse', 'dock'] };
 const c2 = calculateEstimate(sel2);
-const subtotal2 =
-  baseCostPerSqft * sizeTiers.estate.sqft +
-  standardAllowance +
-  addOns.outdoorLiving.price +
-  addOns.poolCabana.price +
-  addOns.boathouse.price;
-const figure2 =
-  subtotal2 *
-  styles.cottage.multiplier *
-  finishMultiplier.ultraLuxury.multiplier *
-  locationMultipliers.cottageCountry.multiplier;
-console.log('\nCase 2 (full build):', c2, '→', formatRange(c2.low, c2.high));
-check('Case 2 subtotal matches hand math', approx(c2.subtotal, subtotal2), `${c2.subtotal} vs ${subtotal2}`);
-check('Case 2 figure matches hand math', approx(c2.figure, Math.round(figure2)), `${c2.figure} vs ${Math.round(figure2)}`);
-check('Case 2 low < figure < high', c2.low < c2.figure && c2.figure < c2.high);
-check('Case 2 spread symmetric', approx(c2.figure - c2.low, c2.high - c2.figure, 2));
+const [l2, h2] = selectionLevels.luxury.perSqft.cottage;
+const lowAdd = addOns.bunkie.low + addOns.boathouse.low + addOns.dock.low;
+const highAdd = addOns.bunkie.high + addOns.boathouse.high + addOns.dock.high;
+console.log('\nCase 2 (cottage + add-ons):', formatRange(c2.low, c2.high));
+check('Case 2 low matches hand math', c2.low === sizeTiers.estate.sqft * l2 + lowAdd, `${c2.low}`);
+check('Case 2 high matches hand math', c2.high === sizeTiers.estate.sqft * h2 + highAdd, `${c2.high}`);
+check('Case 2 low < high', c2.low < c2.high);
 
 // ---------------------------------------------------------------------------
-// Case 3: unanswered questions use estimateDefaults (live estimate)
+// Case 3: unanswered questions use estimateDefaults; unknown keys are safe
 // ---------------------------------------------------------------------------
-const c3 = calculateEstimate({ style: null, size: null, finish: null, addOns: [], location: null });
+const c3 = calculateEstimate({ track: null, size: null, level: null, addOns: [] });
 const c3expected = calculateEstimate({ ...estimateDefaults, addOns: [] });
-console.log('\nCase 3 (unanswered):', c3);
-check('Case 3 nulls fall back to estimateDefaults', c3.figure === c3expected.figure);
+check('Case 3 nulls fall back to estimateDefaults', c3.low === c3expected.low && c3.high === c3expected.high);
+const c3b = calculateEstimate({ track: 'NOPE', size: 'NOPE', level: 'NOPE', addOns: ['NOPE'] });
+check('Case 3 unknown keys do not crash', c3b.low === c3expected.low);
 
 // ---------------------------------------------------------------------------
-// Case 4: unknown keys fall back safely (×1, $0) — no crash
+// Case 4: the launch test from the brief (was "too wide" on the old engine)
+// Transitional, Comfortable, top tier, four add-ons, GTA core
 // ---------------------------------------------------------------------------
-const c4 = calculateEstimate({
-  style: 'NOPE', size: 'NOPE', finish: 'NOPE', addOns: ['NOPE'], location: 'NOPE',
-});
-const c4expected = baseCostPerSqft * sizeTiers[estimateDefaults.size].sqft + standardAllowance;
-console.log('\nCase 4 (unknown keys):', c4);
-check('Case 4 figure = base × default sqft + allowance', approx(c4.figure, c4expected));
+const sel4 = {
+  projectType: 'newHome', location: 'torontoCore', locationOther: '', style: 'transitional',
+  size: 'comfortable', level: 'luxury', addOns: ['outdoorKitchen', 'landscaping', 'poolCabana', 'smartHome'],
+  lot: 'own', timeline: 'soon',
+};
+const c4 = calculateEstimate({ ...sel4, track: trackOf(sel4) });
+const mid4 = (c4.low + c4.high) / 2;
+console.log('\nCase 4 (brief launch test):', formatRange(c4.low, c4.high),
+  `= midpoint ±${(((c4.high - mid4) / mid4) * 100).toFixed(1)}%`);
+console.log('  math:', buildMath(c4, sel4));
+check('Case 4 is on the GTA track', trackOf(sel4) === 'gta');
 
 // ---------------------------------------------------------------------------
-// Case 5: config integrity — defaults exist, every question has options
+// Case 5: config integrity
 // ---------------------------------------------------------------------------
-check('estimateDefaults keys all exist',
-  !!styles[estimateDefaults.style] && !!sizeTiers[estimateDefaults.size] &&
-  !!finishMultiplier[estimateDefaults.finish] && !!locationMultipliers[estimateDefaults.location]);
-check('every question has options', questions.every((q) => q.options.length > 0));
+check('estimateDefaults keys exist',
+  !!sizeTiers[estimateDefaults.size] && !!selectionLevels[estimateDefaults.level] && !!markets[estimateDefaults.track]);
+check('every level has a band for both tracks',
+  Object.values(selectionLevels).every((l) => ['gta', 'cottage'].every((t) => l.perSqft[t]?.[0] < l.perSqft[t]?.[1])));
+check('every track add-on exists with low <= high',
+  Object.values(addOnsByTrack).flat().every((k) => addOns[k] && addOns[k].low <= addOns[k].high));
+check('every add-on is used on a track',
+  Object.keys(addOns).every((k) => Object.values(addOnsByTrack).flat().includes(k)));
+check('every location has a valid track', Object.values(locations).every((l) => !!markets[l.track]));
+check('every market has a sales rep', Object.values(markets).every((m) => !!reps[m.rep]));
+const images = [
+  ...Object.values(styles).flatMap((s) => Object.values(s.image)),
+  ...Object.values(selectionLevels).map((l) => l.image),
+  ...Object.values(addOns).map((a) => a.image).filter(Boolean),
+  ...Object.values(projectTypes).map((p) => p.image),
+  ...Object.values(markets).map((m) => m.image),
+  ...Object.values(reps).map((r) => r.photo),
+  'images/hero.webp',
+];
+const missing = images.filter((p) => !fs.existsSync(new URL(`../../public/${p}`, import.meta.url)));
+check('every configured image file exists', missing.length === 0, missing.join(', '));
+check('band label formats', bandLabel('select', 'gta') === '$550–$700' && bandLabel('luxury', 'gta') === '$700+',
+  `${bandLabel('select', 'gta')} / ${bandLabel('luxury', 'gta')}`);
 
 // ---------------------------------------------------------------------------
-// Case 6: CRM payload uses labels and a comma-joined add-ons string
+// Case 6: question flow and track branching
 // ---------------------------------------------------------------------------
-const payload = buildLeadPayload({
-  contact: { firstName: ' Jane ', lastName: 'Doe', email: 'jane@example.com', phone: '' },
-  selections: { ...sel2, lot: 'knockdown', timeline: 'soon' },
-  estimate: c2,
-});
-console.log('\nCase 6 payload:', payload);
-check('payload addOns is a string', typeof payload.addOns === 'string' && payload.addOns.includes(', '));
-check('payload uses labels', payload.homeStyle === 'Cottage & Lakeside' && payload.lotStatus === 'Knockdown & rebuild');
-check('payload trims names', payload.firstName === 'Jane');
+const homeFlow = getQuestions({ projectType: 'newHome', location: 'muskoka' }).map((q) => q.id);
+const renoFlow = getQuestions({ projectType: 'renovation' }).map((q) => q.id);
+console.log('\nHome flow:', homeFlow.join(' → '));
+console.log('Reno flow:', renoFlow.join(' → '));
+check('custom-home flow has 7 screens', homeFlow.length === 7);
+check('renovation flow has 2 screens and no pricing questions', renoFlow.join() === 'project_type,reno_market');
+check('track comes from location, not style',
+  trackOf({ projectType: 'newHome', location: 'muskoka', style: 'transitional' }) === 'cottage' &&
+  trackOf({ projectType: 'newHome', location: 'torontoCore', style: 'cottageChalet' }) === 'gta');
+const addOnsFor = (location) =>
+  getQuestions({ projectType: 'newHome', location }).find((q) => q.id === 'add_ons').options.map((o) => o.key);
+check('GTA add-ons exclude boathouse and dock',
+  !addOnsFor('torontoCore').includes('boathouse') && !addOnsFor('torontoCore').includes('dock'));
+check('cottage add-ons include bunkie, boathouse, dock, inclinator',
+  ['bunkie', 'boathouse', 'dock', 'inclinator'].every((k) => addOnsFor('muskoka').includes(k)));
+const styleImg = (location) =>
+  getQuestions({ projectType: 'newHome', location }).find((q) => q.id === 'style').options[0].image;
+check('style photos differ by track', styleImg('torontoCore') !== styleImg('muskoka'));
+const locationQ = getQuestions({ projectType: 'newHome' }).find((q) => q.id === 'location');
+check('"somewhere else" needs typed text',
+  !isAnswered(locationQ, { location: 'other', locationOther: ' ' }) &&
+  isAnswered(locationQ, { location: 'other', locationOther: 'Kawartha Lakes' }));
+const pairQ = getQuestions({ projectType: 'newHome' }).find((q) => q.type === 'pair');
+check('lot + timeline screen needs both answers',
+  !isAnswered(pairQ, { lot: 'own', timeline: null }) && isAnswered(pairQ, { lot: 'own', timeline: 'soon' }));
+
+// ---------------------------------------------------------------------------
+// Case 7: CRM payload and tags
+// ---------------------------------------------------------------------------
+const contact = { firstName: ' Jane ', lastName: 'Doe', email: 'jane@example.com', phone: '', message: ' Kitchen ' };
+const p1 = buildLeadPayload({ contact, selections: sel4, estimate: c4 });
+console.log('\nCustom-home payload:', p1);
+check('GTA custom-home tags',
+  p1.tags.join('|') === 'audience:homeowner|market:gta|interest:custom homes|source:pricing calculator');
+check('payload uses labels', p1.homeStyle === 'Transitional' && p1.selectionLevel === 'Luxury' && p1.location === 'Toronto Core');
+check('payload addOns is a comma string', typeof p1.addOns === 'string' && p1.addOns.split(', ').length === 4);
+check('payload trims names and names the GTA rep', p1.firstName === 'Jane' && p1.salesRep === 'Rob Allan');
+
+const selOther = { ...sel4, location: 'other', locationOther: 'Kawartha Lakes', addOns: [] };
+const p2 = buildLeadPayload({ contact, selections: selOther, estimate: calculateEstimate({ ...selOther, track: 'cottage' }) });
+check('typed location is sent and routes to cottage', p2.location === 'Other: Kawartha Lakes' && p2.tags.includes('market:cottage'));
+
+const selReno = { projectType: 'renovation', market: 'cottage', addOns: [] };
+const p3 = buildLeadPayload({ contact, selections: selReno });
+console.log('\nRenovation payload:', p3);
+check('renovation tags',
+  buildTags(selReno).join('|') === 'audience:homeowner|market:cottage|interest:remodel|source:pricing calculator');
+check('renovation payload has no pricing and names the cottage rep',
+  !('estimateRange' in p3) && p3.salesRep === 'Ryan Robinson' && p3.message === 'Kitchen');
 
 console.log(`\n=== ${failures === 0 ? 'ALL CHECKS PASSED' : failures + ' CHECK(S) FAILED'} ===\n`);
 process.exit(failures === 0 ? 0 : 1);

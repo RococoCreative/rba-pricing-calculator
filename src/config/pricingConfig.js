@@ -4,192 +4,168 @@
  *
  *  👋  NON-TECHNICAL EDITOR? START HERE.
  *
- *  Every dollar value, multiplier, label, and photo that drives the estimate
- *  lives in THIS file. You do NOT need to touch any other file to change prices.
+ *  Every dollar value, label, and photo that drives the estimate lives in THIS
+ *  file. You do NOT need to touch any other file to change prices.
  *
  *  HOW TO EDIT SAFELY:
  *    • Only change the numbers and the text inside 'quotes'.
  *    • Do NOT remove commas, colons, curly braces { } or square brackets [ ].
  *    • Keep the internal "key" (the word before the colon, e.g. `modern:`) the
- *      same — code looks those up by name. Change the `label` text freely; that
- *      is what the user and your CRM actually see.
+ *      same. Change the `label` text freely; that is what the user and your
+ *      CRM actually see.
  *    • `image` is a path inside the /public folder. To swap a photo, drop a new
- *      file in public/images/... and update the path (landscape, ~900px wide).
+ *      file in public/images/... and update the path (landscape, ~1000px wide).
  *    • Save the file. The estimate recalculates automatically.
  *
- *  UNITS:
- *    • "$/sqft"  = dollars per square foot
- *    • "$"        = a flat dollar amount added once
- *    • "×N"       = a multiplier applied to the running subtotal
- *                   (1.0 = no change, 1.25 = +25%, 0.9 = −10%)
+ *  TRACKS:
+ *    Every custom-home visitor is on one of two tracks, set by the location
+ *    they pick: `gta` or `cottage`. Anything written as { gta: ..., cottage: ... }
+ *    can differ between the two.
  *
- *  THE FORMULA (for reference — implemented in src/lib/calculateEstimate.js):
+ *  THE FORMULA (implemented in src/lib/calculateEstimate.js):
  *
- *    subtotal = (baseCostPerSqft × size.sqft)
- *             + standardAllowance
- *             + sum(selected must-have prices)
+ *    home low   = size.sqft × selection level low  $/sq ft
+ *    home high  = size.sqft × selection level high $/sq ft
  *
- *    figure   = subtotal × style × finish × location
+ *    low  = home low  + sum(selected add-on lows)
+ *    high = home high + sum(selected add-on highs)
  *
- *    low  = figure × (1 − rangeSpread)
- *    high = figure × (1 + rangeSpread)
- *
+ *  ⚠️  PLACEHOLDER = waiting on real numbers from RBA (Rob / Ryan).
  * ========================================================================== */
 
 /* ----------------------------------------------------------------------------
- *  1. BASE COST PER SQUARE FOOT
- *  The starting build cost for every project, before allowances or multipliers.
- *  UNIT: $/sqft
+ *  1. SELECTION LEVEL  ($ per square foot band, per track)
+ *  [low, high] in $/sq ft. The band is shown on each card and drives the math.
+ *  `openEnded: true` shows the card as "$700+" (the high is still used in the
+ *  math, so set it to a realistic ceiling).
+ *
+ *  ⚠️  PLACEHOLDER: bands floated on the Dec 1 call. Cottage bands are a copy
+ *      of the GTA bands until RBA confirms whether cottage needs its own set.
  * -------------------------------------------------------------------------- */
-export const baseCostPerSqft = 285; // $/sqft
+export const selectionLevels = {
+  premium: {
+    label: 'Premium',
+    description: 'Quality finishes, custom millwork, designer fixtures',
+    image: 'images/levels/premium.webp',
+    perSqft: { gta: [450, 550], cottage: [450, 550] }, // $/sq ft PLACEHOLDER
+  },
+  select: {
+    label: 'Select',
+    description: 'Natural stone, integrated smart systems, bespoke cabinetry',
+    image: 'images/levels/select.webp',
+    perSqft: { gta: [550, 700], cottage: [550, 700] }, // $/sq ft PLACEHOLDER
+  },
+  luxury: {
+    label: 'Luxury',
+    description: 'Fully custom, architect-led, no-compromise detailing',
+    image: 'images/levels/luxury.webp',
+    perSqft: { gta: [700, 900], cottage: [700, 900] }, // $/sq ft PLACEHOLDER (high is a guess)
+    openEnded: true,
+  },
+};
 
 /* ----------------------------------------------------------------------------
- *  2. STANDARD ALLOWANCE
- *  The calculator no longer asks about foundations or garages (too granular
- *  for a lead-gen tool). Instead every estimate includes this flat allowance
- *  for a typical full basement and attached 2-car garage.
- *  Default = old "Unfinished Basement" ($90k) + "Attached 2-Car" ($65k).
- *  UNIT: $ (flat, added one time)
+ *  2. HOME SIZE
+ *  Users pick a size band. `sqft` is the representative square footage used in
+ *  the math and shown in the results ("about 3,500 sq ft").
+ *
+ *  ⚠️  PLACEHOLDER: representative sqft values are assumptions. Confirm.
  * -------------------------------------------------------------------------- */
-export const standardAllowance = 155000; // $
+export const sizeTiers = {
+  comfortable: { label: 'Comfortable', range: 'Under 2,000 sq ft', hint: '2–3 bedrooms', sqft: 1800 },
+  spacious:    { label: 'Spacious',    range: '2,000–5,000 sq ft', hint: '3–5 bedrooms', sqft: 3500 },
+  estate:      { label: 'Estate',      range: '5,000+ sq ft',      hint: '5+ bedrooms',  sqft: 6000 },
+};
 
 /* ----------------------------------------------------------------------------
  *  3. HOME STYLE
- *  The first, most visual question. `multiplier` UNIT: ×N.
- *  Default 1.08 on every style = the old "Two Storey" multiplier, since the
- *  storeys question was removed. Set styles apart only if RBA prices them
- *  differently (e.g. modern glazing or masonry-heavy classic homes).
+ *  No price impact. Same four options on both tracks, with a city photo for
+ *  the GTA track and a cottage photo for the cottage track.
  * -------------------------------------------------------------------------- */
 export const styles = {
   modern: {
-    label: 'Modern',
+    label: 'Modern / Contemporary',
     description: 'Clean lines, big glass, warm light',
-    image: 'images/styles/modern.webp',
-    multiplier: 1.08, // ×N
+    image: { gta: 'images/styles/gta/modern.webp', cottage: 'images/styles/cottage/modern.webp' },
   },
   transitional: {
     label: 'Transitional',
     description: 'Modern comfort, classic proportions',
-    image: 'images/styles/transitional.webp',
-    multiplier: 1.08, // ×N
+    image: { gta: 'images/styles/gta/transitional.webp', cottage: 'images/styles/cottage/transitional.webp' },
   },
-  classic: {
-    label: 'Classic',
+  traditional: {
+    label: 'Traditional',
     description: 'Stone, brick, and timeless detail',
-    image: 'images/styles/classic.webp',
-    multiplier: 1.08, // ×N
+    image: { gta: 'images/styles/gta/traditional.webp', cottage: 'images/styles/cottage/traditional.webp' },
   },
-  cottage: {
-    label: 'Cottage & Lakeside',
-    description: 'Cedar, steel, and water views',
-    image: 'images/styles/cottage.webp',
-    multiplier: 1.08, // ×N
+  cottageChalet: {
+    label: 'Cottage / Chalet',
+    description: 'Timber, steep gables, natural materials',
+    image: { gta: 'images/styles/gta/cottage-chalet.webp', cottage: 'images/styles/cottage/cottage-chalet.webp' },
   },
 };
 
 /* ----------------------------------------------------------------------------
- *  4. HOME SIZE
- *  Users pick a size band instead of a slider. `sqft` is the representative
- *  square footage used in the math (roughly the middle of the band).
- *  UNIT: square feet
- * -------------------------------------------------------------------------- */
-export const sizeTiers = {
-  comfortable: { label: 'Comfortable', range: 'Under 3,500 sq ft', hint: '3–4 bedrooms', sqft: 3000 },
-  spacious:    { label: 'Spacious',    range: '3,500–5,000 sq ft', hint: '4–5 bedrooms', sqft: 4250 },
-  estate:      { label: 'Estate',      range: '5,000–7,500 sq ft', hint: '5–6 bedrooms', sqft: 6250 },
-  grand:       { label: 'Grand Estate', range: '7,500+ sq ft',     hint: 'Room for everything', sqft: 8500 },
-};
-
-/* ----------------------------------------------------------------------------
- *  5. FINISH LEVEL (3 tiers)
- *  The level of interior/exterior finish. UNIT: ×N applied to the subtotal.
- * -------------------------------------------------------------------------- */
-export const finishMultiplier = {
-  luxury: {
-    label: 'Luxury',
-    description: 'Premium finishes, custom millwork, designer fixtures',
-    image: 'images/finishes/luxury.webp',
-    multiplier: 1.0, // ×N (baseline luxury)
-  },
-  ultraLuxury: {
-    label: 'Ultra-Luxury',
-    description: 'Natural stone, integrated smart systems, bespoke cabinetry',
-    image: 'images/finishes/ultra-luxury.webp',
-    multiplier: 1.22, // ×N
-  },
-  bespoke: {
-    label: 'Bespoke',
-    description: 'Fully custom, architect-led, no-compromise detailing',
-    image: 'images/finishes/bespoke.webp',
-    multiplier: 1.5, // ×N
-  },
-};
-
-/* ----------------------------------------------------------------------------
- *  6. MUST-HAVES (optional, multi-select)
- *  Each adds a flat dollar amount. Prices are NOT shown to the user (the
- *  estimate is revealed after the lead form); they only feed the math.
- *  `label` is shown on the photo card AND sent to the CRM.
- *  UNIT: $ (flat, added one time per selection)
+ *  4. ADD-ONS (optional, multi-select)
+ *  Each adds a low/high dollar range. Ranges are NOT shown on the tiles; they
+ *  only feed the math. `label` is shown on the tile AND sent to the CRM.
+ *  A tile with no `image` shows its `icon` on a plain card until a photo exists.
  *
- *  ⚠️  Prices marked PLACEHOLDER are new items. Confirm them with RBA.
+ *  ⚠️  PLACEHOLDER: every low/high below needs a real range from RBA.
  * -------------------------------------------------------------------------- */
 export const addOns = {
-  outdoorLiving:  { label: 'Outdoor Living',  image: 'images/features/outdoor-living.webp', price: 85000 },  // $
-  poolCabana:     { label: 'Pool & Cabana',   image: 'images/features/pool-cabana.webp',    price: 150000 }, // $
-  gardenSuite:    { label: 'Garden Suite',    image: 'images/features/garden-suite.webp',   price: 120000 }, // $
-  smartHome:      { label: 'Smart Home',      image: 'images/features/smart-home.webp',     price: 60000 },  // $
-  spaEnsuite:     { label: 'Spa Ensuite',     image: 'images/features/spa-ensuite.webp',    price: 55000 },  // $ PLACEHOLDER
-  wineBar:        { label: 'Wine Wall & Bar', image: 'images/features/wine-bar.webp',       price: 40000 },  // $ PLACEHOLDER
-  sauna:          { label: 'Sauna & Wellness', image: 'images/features/sauna.webp',         price: 35000 },  // $ PLACEHOLDER
-  boathouse:      { label: 'Boathouse & Dock', image: 'images/features/boathouse.webp',     price: 250000 }, // $ PLACEHOLDER
+  // --- shared ---
+  poolCabana:     { label: 'Pool & Cabana',            image: 'images/features/pool-cabana.webp',     low: 125000, high: 175000 }, // $ PLACEHOLDER
+  sauna:          { label: 'Sauna',                    image: 'images/features/sauna.webp',           low: 30000,  high: 40000 },  // $ PLACEHOLDER
+  // --- GTA track ---
+  outdoorKitchen: { label: 'Outdoor Kitchen & Terrace', image: 'images/features/outdoor-kitchen.webp', low: 75000,  high: 125000 }, // $ PLACEHOLDER
+  landscaping:    { label: 'Landscaping',              image: 'images/features/landscaping.webp',     low: 60000,  high: 120000 }, // $ PLACEHOLDER
+  homeGym:        { label: 'Home Gym',                 icon: 'gym',                                   low: 40000,  high: 70000 },  // $ PLACEHOLDER (needs photo)
+  smartHome:      { label: 'Smart Home',               image: 'images/features/smart-home.webp',      low: 50000,  high: 70000 },  // $ PLACEHOLDER
+  spaEnsuite:     { label: 'Spa Ensuite',              image: 'images/features/spa-ensuite.webp',     low: 45000,  high: 65000 },  // $ PLACEHOLDER
+  wineBar:        { label: 'Wine Wall & Bar',          image: 'images/features/wine-bar.webp',        low: 30000,  high: 50000 },  // $ PLACEHOLDER
+  // --- Cottage track ---
+  bunkie:         { label: 'Bunkie',                   image: 'images/features/bunkie.webp',          low: 120000, high: 200000 }, // $ PLACEHOLDER
+  boathouse:      { label: 'Boathouse',                image: 'images/features/boathouse.webp',       low: 200000, high: 300000 }, // $ PLACEHOLDER
+  dock:           { label: 'Dock',                     image: 'images/features/dock.webp',            low: 40000,  high: 80000 },  // $ PLACEHOLDER
+  inclinator:     { label: 'Inclinator',               icon: 'inclinator',                            low: 150000, high: 250000 }, // $ PLACEHOLDER (needs photo)
+  gymYoga:        { label: 'Gym / Yoga Studio',        icon: 'gym',                                   low: 60000,  high: 110000 }, // $ PLACEHOLDER (needs photo)
+  outdoorLiving:  { label: 'Outdoor Living',           image: 'images/features/outdoor-living.webp',  low: 70000,  high: 100000 }, // $ PLACEHOLDER
+};
+
+/* Which add-ons appear on each track, in display order (aim for eight). */
+export const addOnsByTrack = {
+  gta: ['outdoorKitchen', 'landscaping', 'poolCabana', 'homeGym', 'sauna', 'smartHome', 'spaEnsuite', 'wineBar'],
+  cottage: ['bunkie', 'boathouse', 'dock', 'outdoorLiving', 'poolCabana', 'sauna', 'gymYoga', 'inclinator'],
 };
 
 /* ----------------------------------------------------------------------------
- *  7. LOCATION MULTIPLIERS
- *  Adjusts the whole estimate for regional market differences.
- *  `multiplier` UNIT: ×N applied to the running subtotal.
+ *  5. LOCATIONS
+ *  No price multiplier. The location's `track` decides which photos, add-ons,
+ *  tags, and sales contact the visitor gets. `freeText: true` asks the visitor
+ *  to type their area.
+ *
+ *  ⚠️  PLACEHOLDER: GTA sub-areas pending Rob's list.
  * -------------------------------------------------------------------------- */
-export const locationMultipliers = {
-  gtaCore:         { label: 'GTA Core',         multiplier: 1.25 }, // ×N
-  gtaSuburbs:      { label: 'GTA Suburbs',      multiplier: 1.10 }, // ×N
-  goldenHorseshoe: { label: 'Golden Horseshoe', multiplier: 1.05 }, // ×N
-  cottageCountry:  { label: 'Cottage Country',  multiplier: 1.15 }, // ×N
-  ottawa:          { label: 'Ottawa Region',    multiplier: 1.00 }, // ×N (baseline)
-  otherOntario:    { label: 'Other Ontario',    multiplier: 0.92 }, // ×N
+export const locations = {
+  torontoCore:   { label: 'Toronto Core',  track: 'gta' },
+  innerSuburbs:  { label: 'Inner Suburbs', track: 'gta' },
+  outerGta:      { label: 'Outer GTA',     track: 'gta' },
+  muskoka:       { label: 'Muskoka',       track: 'cottage' },
+  georgianBay:   { label: 'Georgian Bay',  track: 'cottage' },
+  collingwood:   { label: 'Collingwood',   track: 'cottage' },
+  barrie:        { label: 'Barrie',        track: 'cottage' },
+  lakeSimcoe:    { label: 'Lake Simcoe',   track: 'cottage' },
+  other:         { label: 'Somewhere else', track: 'cottage', freeText: true },
 };
 
 /* ----------------------------------------------------------------------------
- *  8. RANGE SPREAD
- *  How wide the displayed estimate range is, as a +/- fraction of the figure.
- *  0.13 means the range is from −13% to +13% of the calculated figure.
- *  UNIT: fraction (0.13 = 13%)
- * -------------------------------------------------------------------------- */
-export const rangeSpread = 0.13;
-
-/* ----------------------------------------------------------------------------
- *  9. LIVE-ESTIMATE DEFAULTS
+ *  6. LIVE-ESTIMATE DEFAULTS
  *  Used for the blurred live estimate before the user has answered every
  *  question. Each value must be a key from the matching section above.
  * -------------------------------------------------------------------------- */
 export const estimateDefaults = {
-  style: 'transitional',
+  track: 'gta',
   size: 'spacious',
-  finish: 'ultraLuxury',
-  location: 'gtaCore',
+  level: 'select',
 };
-
-/* ============================================================================
- *  DERIVED LISTS  —  the UI reads these so there is ONE source of truth.
- *  You normally do NOT need to edit anything below this line.
- * ========================================================================== */
-
-// Turn a keyed object into an array of { key, ...fields }.
-const toOptions = (obj) =>
-  Object.entries(obj).map(([key, value]) => ({ key, ...value }));
-
-export const styleOptions = toOptions(styles);
-export const sizeOptions = toOptions(sizeTiers);
-export const finishOptions = toOptions(finishMultiplier);
-export const addOnOptions = toOptions(addOns);
-export const locationOptions = toOptions(locationMultipliers);

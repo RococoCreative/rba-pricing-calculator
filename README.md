@@ -1,12 +1,17 @@
 # Custom Home Build — Pricing Calculator
 
 An embeddable, photo-driven pricing calculator and **lead-generation tool** for
-a luxury custom-home builder. Visitors answer 7 quick, mostly one-tap questions
-(style, size, finish, must-haves, location, lot, timeline) on cards that show
-real RBA projects, then enter their contact details to unlock their estimated
-cost range. Submitting the form POSTs the lead to a single
-serverless relay that forwards it to a GoHighLevel workflow, which creates the
-contact and emails the estimate.
+a luxury custom-home builder. Visitors pick a project type, then:
+
+- **New custom home:** 7 quick, mostly one-tap screens on cards that show real
+  RBA projects. The location they pick puts them on the **GTA** or **cottage**
+  track, which sets the photos, add-ons, CRM tags, and sales contact. They
+  enter their details to unlock an estimated cost range.
+- **Renovation or addition:** no pricing. They pick GTA or cottage country and
+  land on a contact screen for Rob (GTA) or Ryan (cottage).
+
+Every lead is POSTed to a serverless relay that forwards it to a Make webhook,
+which creates the tagged contact in GoHighLevel.
 
 Built with **Vite + React + Tailwind CSS**, plus one Vercel function
 (`api/lead.js`) for lead delivery.
@@ -29,104 +34,131 @@ Requires Node 18+ (works on Node 22).
 
 ## 2. Editing the calculator  ⭐ (no coding needed)
 
-Two files control everything a visitor sees:
+Three files control everything a visitor sees:
 
 | File | What it controls |
 |---|---|
-| [`src/config/pricingConfig.js`](src/config/pricingConfig.js) | Every price, multiplier, label, and photo |
+| [`src/config/pricingConfig.js`](src/config/pricingConfig.js) | Every price, label, and photo |
 | [`src/config/questions.js`](src/config/questions.js) | Question order and wording, plus the lot and timeline answers |
+| [`src/config/tracks.js`](src/config/tracks.js) | Project types, the two markets, sales contacts, and CRM tags |
 
 ### The flow
 
-| # | Question | Type | Affects price |
-|---|---|---|---|
-| 1 | Which home feels like yours? (style) | Photo cards, one tap | Yes (×N) |
-| 2 | How much room do you need? (size band) | Size cards, one tap | Yes (sqft) |
-| 3 | How should it feel inside? (finish) | Photo cards, one tap | Yes (×N) |
-| 4 | What would make it unforgettable? (must-haves) | Photo cards, pick any or skip | Yes ($) |
-| 5 | Where are you building? | Cards, one tap | Yes (×N) |
-| 6 | Where are you with land? | Cards, one tap | No (sales qualifier) |
-| 7 | When would you like to break ground? | Cards, one tap | No (sales qualifier) |
+**New custom home**
 
-One-tap questions advance automatically. Then comes the lead form (with the
-blurred estimate) and the results page.
+| # | Screen | GTA track | Cottage track | Affects price |
+|---|---|---|---|---|
+| 1 | Project type | New custom home / Renovation or addition | Same | Routes the path |
+| 2 | Where are you building? | Toronto Core, Inner Suburbs, Outer GTA | Muskoka, Georgian Bay, Collingwood, Barrie, Lake Simcoe, Somewhere else (typed) | Sets the track |
+| 3 | Style | 4 styles, city photos | Same 4 styles, cottage photos | No |
+| 4 | Size | Comfortable / Spacious / Estate | Same | Yes (sq ft) |
+| 5 | Selection level | Premium / Select / Luxury, $/sq ft band on each card | Same (own band set if needed) | Yes ($/sq ft) |
+| 6 | Add-ons (pick any) | 8 city tiles | 8 cottage tiles | Yes ($ range) |
+| 7 | Lot status + timeline | One screen, two questions | Same | No (sales qualifiers) |
+
+Then the lead form (with the blurred estimate) and the results page, which
+shows the range and the $/sq ft math behind it.
+
+**Renovation or addition:** project type → GTA or cottage country → contact
+screen with the right person and a short enquiry form. No pricing.
+
+The track is set by **location, not style**, so a Transitional build in Muskoka
+still gets cottage photos, cottage add-ons, and Ryan as the contact.
+"Somewhere else" is treated as the cottage track.
 
 ### Pricing sections
 
 | Section | What it controls | Unit |
 |---|---|---|
-| `baseCostPerSqft` | Starting build cost | $/sqft |
-| `standardAllowance` | Typical basement + 2-car garage, included in every estimate | $ |
-| `styles` | Home style cards (label, photo, multiplier) | ×N |
-| `sizeTiers` | Size bands and the representative sqft used in the math | sqft |
-| `finishMultiplier` | Luxury / Ultra-Luxury / Bespoke | ×N |
-| `addOns` | Must-have cards and their price (prices are never shown to visitors) | $ |
-| `locationMultipliers` | Regional price adjustment | ×N |
-| `rangeSpread` | Width of the ± range (0.13 = ±13%) | fraction |
+| `selectionLevels` | Premium / Select / Luxury, with a `[low, high]` band per track | $/sq ft |
+| `sizeTiers` | Size bands and the representative sq ft used in the math | sq ft |
+| `styles` | Style cards, with one photo per track | no price |
+| `addOns` | Add-on tiles and their `low` / `high` range (never shown on tiles) | $ |
+| `addOnsByTrack` | Which add-ons show on each track, in order | keys |
+| `locations` | Location options and which track each belongs to | no price |
 | `estimateDefaults` | Answers assumed for the live estimate before questions are answered | keys |
 
 **Editing rules:** only change numbers and the text inside `'quotes'`. Keep the
 internal *key* (the word before the colon, e.g. `modern:`) the same. Change the
 `label` text freely, since that is what visitors and your CRM see.
 
+> ⚠️ Everything marked `PLACEHOLDER` in `pricingConfig.js` is waiting on real
+> numbers from RBA: the $/sq ft bands, every add-on range, the representative
+> square footage per size band, and the GTA sub-area list.
+
 ### Photos
 
 Every card photo is a real RBA project, exported from the RBA Webflow site and
 stored in [`public/images/`](public/images). To swap one, drop a landscape
-image (about 900px wide, `.webp` or `.jpg`) into that folder and update its
-`image` path in `pricingConfig.js`. The welcome photo is
-`public/images/hero.webp`.
+image (about 1000px wide, `.webp` or `.jpg`) into that folder and update its
+`image` path in the config. An add-on with no `image` shows an icon on a plain
+tile until a photo is added (currently Home Gym, Gym / Yoga Studio, and
+Inclinator).
 
 ### The formula
 
 ```
-subtotal = (baseCostPerSqft × size.sqft)
-         + standardAllowance + sum(selected must-haves)
+home low   = size.sqft × selection level low  $/sq ft
+home high  = size.sqft × selection level high $/sq ft
 
-figure   = subtotal × style × finish × location
-
-low  = figure × (1 − rangeSpread)
-high = figure × (1 + rangeSpread)
+low  = home low  + sum(selected add-on lows)
+high = home high + sum(selected add-on highs)
 ```
 
-The math lives in [`src/lib/calculateEstimate.js`](src/lib/calculateEstimate.js)
-and is verified by `npm run calc:test`.
+The width of the range comes straight from the bands and add-on ranges, so
+tighter numbers from RBA give a tighter estimate. The math lives in
+[`src/lib/calculateEstimate.js`](src/lib/calculateEstimate.js) and is verified
+by `npm run calc:test`, which also checks the question flow, track branching,
+CRM tags, and that every configured photo exists.
 
 ---
 
-## 3. Lead destination (GoHighLevel)
+## 3. Lead destination (Make → GoHighLevel)
 
 On submit, the calculator POSTs the lead to **`/api/lead`**, a Vercel function
 in [`api/lead.js`](api/lead.js). The function forwards it server-side to the
-GoHighLevel workflow URL in **`GHL_WEBHOOK_URL`**. GHL creates or updates the
-contact and sends the estimate email.
+Make webhook in **`LEAD_WEBHOOK_URL`** ("Pricing Calculator Leads"), and the
+Make scenario creates or updates the contact in GoHighLevel.
 
 Why the relay: the request stays same-origin (no browser CORS failures) and
-the GHL webhook URL never ships in the public JavaScript.
+the webhook URL never ships in the public JavaScript.
 
 | Env var | Where | Required | Purpose |
 |---|---|---|---|
-| `GHL_WEBHOOK_URL` | Vercel (server) | Yes | GHL workflow "Inbound Webhook" trigger URL |
+| `LEAD_WEBHOOK_URL` | Vercel (server) | Yes | Make custom webhook URL for "Pricing Calculator Leads" |
 | `VITE_DISCOVERY_CALL_URL` | Vercel (build) | No | Link for "Schedule a Discovery Call"; button hidden if unset |
-| `VITE_LEAD_WEBHOOK_URL` | Vercel (build) | No | Bypass the relay and POST straight to another webhook (e.g. Make) |
+| `VITE_LEAD_WEBHOOK_URL` | Vercel (build) | No | Bypass the relay and POST straight from the browser to another webhook |
+
+`GHL_WEBHOOK_URL` is still read as a fallback for older deployments.
 
 `npm run dev` does not run `/api/lead`, so submissions in local dev show the
 soft "couldn't save" notice. Test lead delivery on a Vercel deployment.
 
-### GHL workflow (summary)
+### Tags
 
-1. **Trigger:** Inbound Webhook. Copy its URL into `GHL_WEBHOOK_URL`.
-2. **Action:** Create/Update Contact, mapping the payload fields below to
-   contact fields (create custom fields for `homeStyle`, `homeSize`,
-   `finishTier`, `addOns`, `location`, `lotStatus`, `timeline`, and
-   `estimateRange`).
-3. **Action:** Send Email to the contact, using the estimate fields.
-4. **Settings:** allow re-entry, then Publish.
+Every lead carries a `tags` array, ready to map onto the GHL contact:
 
-The Inbound Webhook is a GHL premium trigger: each sub-account gets 100 free
-executions, then usage is billed to the account wallet.
+| Tag | Set by |
+|---|---|
+| `audience:homeowner` | Always |
+| `market:gta` or `market:cottage` | Location (custom home) or market (renovation) |
+| `interest:custom homes` or `interest:remodel` | Project type |
+| `source:pricing calculator` | Always |
+
+The GHL drip workflow triggers on `source:pricing calculator` and picks the
+sender by market: Rob for `market:gta`, Ryan for `market:cottage`. The payload
+also names the contact in `salesRep`.
+
+### Make scenario (summary)
+
+1. **Trigger:** Custom webhook. Copy its URL into `LEAD_WEBHOOK_URL`.
+2. **GoHighLevel: Create/Update Contact.** Map name, email, phone, the `tags`
+   array, and custom fields for the answers below.
+3. Submit one test lead per path so Make learns both payload shapes.
 
 ### Lead payload shape
+
+Custom home:
 
 ```json
 {
@@ -134,28 +166,67 @@ executions, then usage is billed to the account wallet.
   "lastName": "Doe",
   "email": "jane@example.com",
   "phone": "(555) 123-4567",
-  "homeStyle": "Cottage & Lakeside",
-  "homeSize": "Estate (5,000–7,500 sq ft)",
-  "squareFootage": 6250,
-  "finishTier": "Ultra-Luxury",
-  "addOns": "Outdoor Living, Pool & Cabana, Boathouse & Dock",
-  "location": "Cottage Country",
-  "lotStatus": "Knockdown & rebuild",
-  "timeline": "Within 6 months",
-  "estimateLow": 3191834,
-  "estimateHigh": 4145716,
-  "estimateRange": "$3,191,834 – $4,145,716"
+  "projectType": "New custom home",
+  "market": "Greater Toronto Area",
+  "salesRep": "Rob Allan",
+  "tags": ["audience:homeowner", "market:gta", "interest:custom homes", "source:pricing calculator"],
+  "location": "Toronto Core",
+  "homeStyle": "Transitional",
+  "homeSize": "Comfortable (Under 2,000 sq ft)",
+  "squareFootage": 1800,
+  "selectionLevel": "Luxury",
+  "pricePerSqFt": "$700+",
+  "addOns": "Outdoor Kitchen & Terrace, Landscaping, Pool & Cabana, Smart Home",
+  "lotStatus": "I own a lot",
+  "timeline": "0–6 months",
+  "estimateLow": 1570000,
+  "estimateHigh": 2110000,
+  "estimateRange": "$1,570,000 – $2,110,000"
 }
 ```
 
-> `addOns` is a **comma-separated string** (not an array), every answer is sent
-> as its **human-readable label**, and `estimateRange` is pre-formatted for use
-> in emails. `lotStatus` and `timeline` are built for lead scoring (for
-> example, tag "Within 6 months" + "I own a lot" as a hot lead). All of this
-> mapping lives in [`src/lib/buildLeadPayload.js`](src/lib/buildLeadPayload.js).
+Renovation or addition (no pricing fields):
 
-If the relay or GHL fails, the user still sees their estimate and a soft notice
+```json
+{
+  "firstName": "Sam",
+  "lastName": "Lee",
+  "email": "sam@example.com",
+  "phone": "",
+  "projectType": "Renovation or addition",
+  "market": "Cottage Country",
+  "salesRep": "Ryan Robinson",
+  "tags": ["audience:homeowner", "market:cottage", "interest:remodel", "source:pricing calculator"],
+  "message": "Kitchen and rear addition"
+}
+```
+
+> `tags` is an **array**, `addOns` is a **comma-separated string**, every
+> answer is sent as its **human-readable label**, and `estimateRange` is
+> pre-formatted for emails. A typed location arrives as
+> `"Other: Kawartha Lakes"`. All of this mapping lives in
+> [`src/lib/buildLeadPayload.js`](src/lib/buildLeadPayload.js).
+
+If the relay or Make fails, the user still sees their estimate and a soft notice
 is shown. Failures are logged in Vercel → Project → Logs.
+
+### Tracking (Google Tag Manager)
+
+GTM container `GTM-NL9KCSVD` is installed in `index.html`. The app pushes these
+events to the `dataLayer` (no personal details are ever sent):
+
+| Event | When | Parameters |
+|---|---|---|
+| `calculator_step` | Every screen view | `step_name`, `step_number`, `project_type`, `market` |
+| `calculator_lead` | A lead form was delivered | `project_type`, `market` |
+| `calculator_lead_error` | A lead form was submitted but delivery failed | `project_type`, `market` |
+
+`step_name` values: `welcome`, `project_type`, `location`, `style`, `size`,
+`selection_level`, `add_ons`, `lot_timeline`, `details`, `results`,
+`reno_market`, `reno_contact`, `reno_submitted`.
+
+To see drop-off, add a GTM **Custom Event** trigger for `calculator_step`, send
+it to GA4 with `step_name` as a parameter, and build a funnel on that parameter.
 
 ---
 
@@ -163,7 +234,7 @@ is shown. Failures are logged in Vercel → Project → Logs.
 
 1. Push this repo to GitHub and import it into Vercel.
 2. Framework preset: **Vite**. Build command `npm run build`, output `dist`.
-3. Add the `GHL_WEBHOOK_URL` environment variable (see above), plus
+3. Add the `LEAD_WEBHOOK_URL` environment variable (see above), plus
    `VITE_DISCOVERY_CALL_URL` if you want the discovery-call button.
 4. Add the deployment's domain to the Adobe Fonts project (see
    [Brand fonts](#8-brand-fonts-adobe-fonts)). Skip this and the site renders in
@@ -202,24 +273,27 @@ recommended.
 
 ```
 api/
-  lead.js                   ← Vercel function: relays leads to GoHighLevel
-public/images/              ← RBA project photos used on the cards
+  lead.js                   ← Vercel function: relays leads to the Make webhook
+public/images/              ← RBA project photos (styles are split by track)
 src/
   config/
     pricingConfig.js        ← ⭐ prices, labels, photos (edit this)
     questions.js            ← ⭐ question order + wording (edit this)
+    tracks.js               ← project types, markets, sales contacts, CRM tags
   lib/
     calculateEstimate.js    ← pricing formula
     calculateEstimate.test.mjs
-    buildLeadPayload.js     ← key→label mapping + webhook POST
-    buildBreakdown.js       ← readable selection summary
+    buildLeadPayload.js     ← key→label mapping, tags, webhook POST
+    buildBreakdown.js       ← readable summary + the $/sq ft math rows
     generateEstimatePdf.js  ← print-to-PDF of the estimate
+    analytics.js            ← GTM dataLayer events
   components/
     QuestionStep.jsx        ← renders any question from questions.js
+    ContactFields.jsx       ← name / email / phone inputs shared by both forms
     Stepper.jsx
     ui.jsx                  ← buttons, photo/size/text option cards
     steps/
-      Welcome.jsx  LeadGate.jsx  Results.jsx
+      Welcome.jsx  LeadGate.jsx  Results.jsx  RenoContact.jsx
   App.jsx                   ← flow + state orchestration
   main.jsx
 ```

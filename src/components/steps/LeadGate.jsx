@@ -1,10 +1,6 @@
 import { useState } from 'react';
-import { Eyebrow, StepHeading, PrimaryButton, Label, TextInput } from '../ui.jsx';
-
-/* Basic but solid email format check. */
-export function isValidEmail(email) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
-}
+import { Eyebrow, StepHeading, PrimaryButton } from '../ui.jsx';
+import ContactFields, { isContactValid, ALL_TOUCHED } from '../ContactFields.jsx';
 
 /* Lead Gate: the blurred estimate plus the contact form that unlocks it.
  * First name, last name, email (required); phone (optional).
@@ -13,16 +9,13 @@ export function isValidEmail(email) {
 export default function LeadGate({ contact, update, onReveal, submitting, maskedRange }) {
   const [touched, setTouched] = useState({});
 
-  const emailValid = isValidEmail(contact.email);
-  const firstValid = contact.firstName.trim().length > 0;
-  const lastValid = contact.lastName.trim().length > 0;
-  const formValid = emailValid && firstValid && lastValid;
+  const formValid = isContactValid(contact);
 
   const markTouched = (field) => setTouched((t) => ({ ...t, [field]: true }));
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    setTouched({ firstName: true, lastName: true, email: true });
+    setTouched(ALL_TOUCHED);
     if (formValid && !submitting) onReveal();
   };
 
@@ -55,63 +48,12 @@ export default function LeadGate({ contact, update, onReveal, submitting, masked
       </div>
 
       <form onSubmit={handleSubmit} noValidate className="space-y-5">
-        <div className="grid gap-5 sm:grid-cols-2">
-          <div>
-            <Label htmlFor="firstName">First Name</Label>
-            <TextInput
-              id="firstName"
-              value={contact.firstName}
-              onChange={(e) => update({ firstName: e.target.value })}
-              onBlur={() => markTouched('firstName')}
-              invalid={touched.firstName && !firstValid}
-              placeholder="Jane"
-              autoComplete="given-name"
-            />
-          </div>
-          <div>
-            <Label htmlFor="lastName">Last Name</Label>
-            <TextInput
-              id="lastName"
-              value={contact.lastName}
-              onChange={(e) => update({ lastName: e.target.value })}
-              onBlur={() => markTouched('lastName')}
-              invalid={touched.lastName && !lastValid}
-              placeholder="Doe"
-              autoComplete="family-name"
-            />
-          </div>
-        </div>
-
-        <div>
-          <Label htmlFor="email">Email</Label>
-          <TextInput
-            id="email"
-            type="email"
-            value={contact.email}
-            onChange={(e) => update({ email: e.target.value })}
-            onBlur={() => markTouched('email')}
-            invalid={touched.email && !emailValid}
-            placeholder="jane@example.com"
-            autoComplete="email"
-          />
-          {touched.email && !emailValid && (
-            <p className="mt-1.5 text-sm text-red-400">
-              Please enter a valid email address.
-            </p>
-          )}
-        </div>
-
-        <div>
-          <Label htmlFor="phone">Phone <span className="text-ink-muted/60">(optional)</span></Label>
-          <TextInput
-            id="phone"
-            type="tel"
-            value={contact.phone}
-            onChange={(e) => update({ phone: e.target.value })}
-            placeholder="(555) 123-4567"
-            autoComplete="tel"
-          />
-        </div>
+        <ContactFields
+          contact={contact}
+          update={update}
+          touched={touched}
+          markTouched={markTouched}
+        />
 
         <PrimaryButton type="submit" disabled={!formValid || submitting} className="w-full sm:w-auto">
           {submitting ? 'Revealing…' : 'Reveal My Estimate'}
