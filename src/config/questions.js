@@ -56,7 +56,8 @@ export function bandLabel(levelKey, track) {
   const level = selectionLevels[levelKey];
   if (!level) return '';
   const [low, high] = level.perSqft[track] ?? level.perSqft[estimateDefaults.track];
-  return level.openEnded ? `${dollars(low)}+` : `${dollars(low)}–${dollars(high)}`;
+  const open = level.openEnded === true || (level.openEnded ?? []).includes?.(track);
+  return open ? `${dollars(low)}+` : `${dollars(low)}–${dollars(high)}`;
 }
 
 /** The track a set of selections is on: 'gta', 'cottage', or null if unknown. */

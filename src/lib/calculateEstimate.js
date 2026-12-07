@@ -11,6 +11,9 @@
  *    low  = home low  + sum(selected add-on lows)
  *    high = home high + sum(selected add-on highs)
  *
+ *  Bands are per track. An add-on's low/high is one number, or { gta, cottage }
+ *  when the tracks differ.
+ *
  *  Unanswered questions (null) fall back to `estimateDefaults`, so the live
  *  estimate always has a figure. Unknown add-on keys count as $0.
  * ========================================================================== */
@@ -33,6 +36,12 @@ import {
  * @returns {{ low:number, high:number, sqft:number, perSqft:[number,number],
  *             homeLow:number, homeHigh:number, addOnsLow:number, addOnsHigh:number }}
  */
+/** An add-on amount for a track: a plain number, or a per-track { gta, cottage }. */
+function amountFor(value, track) {
+  if (value && typeof value === 'object') return value[track] ?? value[estimateDefaults.track] ?? 0;
+  return value ?? 0;
+}
+
 export function calculateEstimate({ track = null, size = null, level = null, addOns = [] } = {}) {
   const tier = sizeTiers[size] ?? sizeTiers[estimateDefaults.size];
   const tierLevel = selectionLevels[level] ?? selectionLevels[estimateDefaults.level];
@@ -42,8 +51,8 @@ export function calculateEstimate({ track = null, size = null, level = null, add
   const homeLow = sqft * perSqft[0];
   const homeHigh = sqft * perSqft[1];
 
-  const addOnsLow = addOns.reduce((sum, key) => sum + (addOnRanges[key]?.low ?? 0), 0);
-  const addOnsHigh = addOns.reduce((sum, key) => sum + (addOnRanges[key]?.high ?? 0), 0);
+  const addOnsLow = addOns.reduce((sum, key) => sum + amountFor(addOnRanges[key]?.low, track), 0);
+  const addOnsHigh = addOns.reduce((sum, key) => sum + amountFor(addOnRanges[key]?.high, track), 0);
 
   return {
     low: homeLow + addOnsLow,

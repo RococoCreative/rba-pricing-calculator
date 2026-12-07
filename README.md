@@ -73,7 +73,7 @@ still gets cottage photos, cottage add-ons, and Ryan as the contact.
 | `selectionLevels` | Premium / Select / Luxury, with a `[low, high]` band per track | $/sq ft |
 | `sizeTiers` | Size bands and the representative sq ft used in the math | sq ft |
 | `styles` | Style cards, with one photo per track | no price |
-| `addOns` | Add-on tiles and their `low` / `high` range (never shown on tiles) | $ |
+| `addOns` | Add-on tiles and their `low` / `high` range (never shown on tiles). Each can be one number or `{ gta, cottage }` | $ |
 | `addOnsByTrack` | Which add-ons show on each track, in order | keys |
 | `locations` | Location options and which track each belongs to | no price |
 | `estimateDefaults` | Answers assumed for the live estimate before questions are answered | keys |
@@ -82,18 +82,18 @@ still gets cottage photos, cottage add-ons, and Ryan as the contact.
 internal *key* (the word before the colon, e.g. `modern:`) the same. Change the
 `label` text freely, since that is what visitors and your CRM see.
 
-**Where the numbers come from.** The $/sq ft bands and the landscaping
-allowance come from RBA's "Calculator Rates and Allowances" sheet (Dec 2026).
-All figures are CAD before HST.
+**Where the numbers come from.** RBA's "Calculator Rates and Allowances" sheet
+(Dec 2026) is applied to the **GTA track only**. All figures are CAD before HST.
 
-| Sheet figure | Used for |
+| Sheet figure | Used for (GTA track) |
 |---|---|
-| Custom home: 500 / 650 / 900 / 1,130 per sq ft | Premium $500–$650, Select $650–$900, Luxury $900–$1,130 (both tracks) |
+| Custom home: 500 / 650 / 900 / 1,130 per sq ft | Premium $500–$650, Select $650–$900, Luxury $900–$1,130 |
 | Drainage, landscaping, deck or driveway: $15k limited to $75k extensive | Hard/Soft Landscaping add-on, low and high |
 
 > ⚠️ Everything still marked `PLACEHOLDER` in `pricingConfig.js` is waiting on
-> real numbers from RBA: every other add-on range, the representative square
-> footage per size band, and the GTA sub-area list.
+> real numbers from RBA: **every cottage-track price** (bands and landscaping),
+> every other add-on range, the representative square footage per size band,
+> and the GTA sub-area list.
 
 ### Photos
 

@@ -82,8 +82,10 @@ check('estimateDefaults keys exist',
   !!sizeTiers[estimateDefaults.size] && !!selectionLevels[estimateDefaults.level] && !!markets[estimateDefaults.track]);
 check('every level has a band for both tracks',
   Object.values(selectionLevels).every((l) => ['gta', 'cottage'].every((t) => l.perSqft[t]?.[0] < l.perSqft[t]?.[1])));
+const amt = (v, tr) => (typeof v === 'object' ? v[tr] : v);
 check('every track add-on exists with low <= high',
-  Object.values(addOnsByTrack).flat().every((k) => addOns[k] && addOns[k].low <= addOns[k].high));
+  Object.entries(addOnsByTrack).every(([tr, keys]) =>
+    keys.every((k) => addOns[k] && amt(addOns[k].low, tr) > 0 && amt(addOns[k].low, tr) <= amt(addOns[k].high, tr))));
 check('every add-on is used on a track',
   Object.keys(addOns).every((k) => Object.values(addOnsByTrack).flat().includes(k)));
 check('every location has a valid track', Object.values(locations).every((l) => !!markets[l.track]));
@@ -99,11 +101,18 @@ const images = [
 ];
 const missing = images.filter((p) => !fs.existsSync(new URL(`../../public/${p}`, import.meta.url)));
 check('every configured image file exists', missing.length === 0, missing.join(', '));
-check('bands match the rates sheet (500 / 650 / 900 / 1,130)',
+check('GTA bands match the rates sheet (500 / 650 / 900 / 1,130)',
   bandLabel('premium', 'gta') === '$500–$650' && bandLabel('select', 'gta') === '$650–$900' &&
-  bandLabel('luxury', 'cottage') === '$900–$1,130',
-  `${bandLabel('premium', 'gta')} / ${bandLabel('select', 'gta')} / ${bandLabel('luxury', 'cottage')}`);
-check('landscaping uses the rates sheet allowance', addOns.landscaping.low === 15000 && addOns.landscaping.high === 75000);
+  bandLabel('luxury', 'gta') === '$900–$1,130',
+  `${bandLabel('premium', 'gta')} / ${bandLabel('select', 'gta')} / ${bandLabel('luxury', 'gta')}`);
+check('cottage bands are NOT the rates sheet numbers (still placeholders)',
+  bandLabel('premium', 'cottage') === '$450–$550' && bandLabel('select', 'cottage') === '$550–$700' &&
+  bandLabel('luxury', 'cottage') === '$700+',
+  `${bandLabel('premium', 'cottage')} / ${bandLabel('select', 'cottage')} / ${bandLabel('luxury', 'cottage')}`);
+const land = (tr) => calculateEstimate({ track: tr, size: 'spacious', level: 'select', addOns: ['landscaping'] });
+check('landscaping uses the rates sheet allowance on the GTA track only',
+  land('gta').addOnsLow === 15000 && land('gta').addOnsHigh === 75000 &&
+  land('cottage').addOnsLow === 60000 && land('cottage').addOnsHigh === 120000);
 
 // ---------------------------------------------------------------------------
 // Case 6: question flow and track branching

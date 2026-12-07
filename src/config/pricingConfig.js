@@ -30,41 +30,45 @@
  *    low  = home low  + sum(selected add-on lows)
  *    high = home high + sum(selected add-on highs)
  *
- *  SOURCE: "RBA Calculator Rates and Allowances" (Paul H, Dec 2026). All
- *  figures are CAD before HST.
- *  ⚠️  PLACEHOLDER = not in that sheet; still waiting on real numbers from RBA.
+ *  SOURCE: "RBA Calculator Rates and Allowances" (Paul H, Dec 2026), applied
+ *  to the GTA track ONLY. All figures are CAD before HST.
+ *  ⚠️  PLACEHOLDER = still waiting on real numbers from RBA. That includes
+ *      every cottage-track price.
  * ========================================================================== */
 
 /* ----------------------------------------------------------------------------
  *  1. SELECTION LEVEL  ($ per square foot band, per track)
  *  [low, high] in $/sq ft. The band is shown on each card and drives the math.
  *
- *  From the rates sheet, "Custom home" row (new above-grade floor area):
+ *  GTA: from the rates sheet, "Custom home" row (new above-grade floor area):
  *    Low from 500 · Low / medium 650 · Medium / high 900 · High to 1,130
- *  Those four breakpoints make the three bands below. The sheet has one set of
- *  rates, so cottage uses the same bands; change them here if that changes.
+ *  Those four breakpoints make the three GTA bands below.
  *
- *  Optional `openEnded: true` shows a card as "$900+" instead of a band (the
- *  high is still used in the math).
+ *  ⚠️  PLACEHOLDER: cottage bands are the figures floated on the Dec 1 call
+ *      (the Luxury high of 900 is a guess). RBA has not confirmed cottage rates.
+ *
+ *  Optional `openEnded` shows a card as "$700+" instead of a band (the high is
+ *  still used in the math): `true` for both tracks, or a list like ['cottage'].
  * -------------------------------------------------------------------------- */
 export const selectionLevels = {
   premium: {
     label: 'Premium',
     description: 'Quality finishes, custom millwork, designer fixtures',
     image: 'images/levels/premium.webp',
-    perSqft: { gta: [500, 650], cottage: [500, 650] }, // $/sq ft
+    perSqft: { gta: [500, 650], cottage: [450, 550] }, // $/sq ft, cottage PLACEHOLDER
   },
   select: {
     label: 'Select',
     description: 'Natural stone, integrated smart systems, bespoke cabinetry',
     image: 'images/levels/select.webp',
-    perSqft: { gta: [650, 900], cottage: [650, 900] }, // $/sq ft
+    perSqft: { gta: [650, 900], cottage: [550, 700] }, // $/sq ft, cottage PLACEHOLDER
   },
   luxury: {
     label: 'Luxury',
     description: 'Fully custom, architect-led, no-compromise detailing',
     image: 'images/levels/luxury.webp',
-    perSqft: { gta: [900, 1130], cottage: [900, 1130] }, // $/sq ft
+    perSqft: { gta: [900, 1130], cottage: [700, 900] }, // $/sq ft, cottage PLACEHOLDER
+    openEnded: ['cottage'],
   },
 };
 
@@ -114,11 +118,13 @@ export const styles = {
  *  4. ADD-ONS (optional, multi-select)
  *  Each adds a low/high dollar range. Ranges are NOT shown on the tiles; they
  *  only feed the math. `label` is shown on the tile AND sent to the CRM.
- *  `image` is one path, or { gta, cottage } for a different photo per track.
+ *  `image`, `low`, and `high` are each one value, or { gta, cottage } when the
+ *  two tracks differ.
  *  A tile with no `image` shows its `icon` on a plain card until a photo exists.
  *
- *  Landscaping uses the rates sheet's "Drainage, landscaping, deck or driveway"
- *  allowance: limited scope ($15k) as the low, extensive scope ($75k) as the high.
+ *  GTA landscaping uses the rates sheet's "Drainage, landscaping, deck or
+ *  driveway" allowance: limited scope ($15k) as the low, extensive ($75k) as
+ *  the high.
  *  ⚠️  PLACEHOLDER: every other low/high below still needs a real range from RBA.
  * -------------------------------------------------------------------------- */
 export const addOns = {
@@ -128,8 +134,8 @@ export const addOns = {
   landscaping: {
     label: 'Hard/Soft Landscaping',
     image: { gta: 'images/features/landscaping.webp', cottage: 'images/features/landscaping-cottage.webp' },
-    low: 15000, // $ rates sheet, limited scope
-    high: 75000, // $ rates sheet, extensive scope
+    low: { gta: 15000, cottage: 60000 }, // $ GTA: rates sheet, limited scope. Cottage PLACEHOLDER
+    high: { gta: 75000, cottage: 120000 }, // $ GTA: rates sheet, extensive scope. Cottage PLACEHOLDER
   },
   // --- GTA track ---
   outdoorKitchen: { label: 'Outdoor Kitchen & Terrace', image: 'images/features/outdoor-kitchen.webp', low: 75000,  high: 125000 }, // $ PLACEHOLDER
