@@ -21,7 +21,7 @@ const BODY_FONT = "'helvetica-neue-lt-pro', 'Helvetica Neue', Arial, sans-serif"
 const DISPLAY_FONT = "'proxima-nova', 'Helvetica Neue', Arial, sans-serif";
 
 const DISCLAIMER =
-  'This estimate is based on current regional market averages and your selected specifications. Final pricing requires a full scope review and site assessment.';
+  'This estimate is based on current regional market averages and your selected specifications. Figures are in Canadian dollars before HST. Final pricing requires a full scope review and site assessment.';
 
 /**
  * @param {Object} args

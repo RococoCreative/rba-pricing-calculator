@@ -159,7 +159,12 @@ export function getQuestions(selections) {
       eyebrow: 'Add-Ons',
       title: 'What would make it unforgettable?',
       subtitle: 'Pick as many as you like, or skip.',
-      options: addOnsByTrack[track].map((key) => ({ key, ...addOns[key] })),
+      options: addOnsByTrack[track].map((key) => {
+        const addOn = addOns[key];
+        // An add-on photo is one path, or one per track.
+        const image = typeof addOn.image === 'object' ? addOn.image[track] : addOn.image;
+        return { key, ...addOn, image };
+      }),
     },
     {
       id: 'lot_timeline',

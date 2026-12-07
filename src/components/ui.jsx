@@ -80,13 +80,6 @@ const TILE_ICONS = {
       <path d="M10 17v14M14 14v20M34 14v20M38 17v14" />
     </>
   ),
-  inclinator: (
-    <>
-      <path d="M6 40L42 12" />
-      <rect x="19" y="13" width="13" height="11" rx="1.5" transform="rotate(-38 25.5 18.5)" />
-      <path d="M6 40v-6M42 12v6" />
-    </>
-  ),
 };
 
 function TileIcon({ name }) {

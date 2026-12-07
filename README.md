@@ -82,9 +82,18 @@ still gets cottage photos, cottage add-ons, and Ryan as the contact.
 internal *key* (the word before the colon, e.g. `modern:`) the same. Change the
 `label` text freely, since that is what visitors and your CRM see.
 
-> ⚠️ Everything marked `PLACEHOLDER` in `pricingConfig.js` is waiting on real
-> numbers from RBA: the $/sq ft bands, every add-on range, the representative
-> square footage per size band, and the GTA sub-area list.
+**Where the numbers come from.** The $/sq ft bands and the landscaping
+allowance come from RBA's "Calculator Rates and Allowances" sheet (Dec 2026).
+All figures are CAD before HST.
+
+| Sheet figure | Used for |
+|---|---|
+| Custom home: 500 / 650 / 900 / 1,130 per sq ft | Premium $500–$650, Select $650–$900, Luxury $900–$1,130 (both tracks) |
+| Drainage, landscaping, deck or driveway: $15k limited to $75k extensive | Hard/Soft Landscaping add-on, low and high |
+
+> ⚠️ Everything still marked `PLACEHOLDER` in `pricingConfig.js` is waiting on
+> real numbers from RBA: every other add-on range, the representative square
+> footage per size band, and the GTA sub-area list.
 
 ### Photos
 
@@ -92,8 +101,9 @@ Every card photo is a real RBA project, exported from the RBA Webflow site and
 stored in [`public/images/`](public/images). To swap one, drop a landscape
 image (about 1000px wide, `.webp` or `.jpg`) into that folder and update its
 `image` path in the config. An add-on with no `image` shows an icon on a plain
-tile until a photo is added (currently Home Gym, Gym / Yoga Studio, and
-Inclinator).
+tile until a photo is added (currently Home Gym and Gym / Yoga Studio). An
+add-on's `image` can also be `{ gta, cottage }` to show a different photo per
+track, as Hard/Soft Landscaping does.
 
 ### The formula
 
@@ -175,13 +185,13 @@ Custom home:
   "homeSize": "Comfortable (Under 2,000 sq ft)",
   "squareFootage": 1800,
   "selectionLevel": "Luxury",
-  "pricePerSqFt": "$700+",
-  "addOns": "Outdoor Kitchen & Terrace, Landscaping, Pool & Cabana, Smart Home",
+  "pricePerSqFt": "$900–$1,130",
+  "addOns": "Outdoor Kitchen & Terrace, Hard/Soft Landscaping, Pool & Cabana, Smart Home",
   "lotStatus": "I own a lot",
   "timeline": "0–6 months",
-  "estimateLow": 1570000,
-  "estimateHigh": 2110000,
-  "estimateRange": "$1,570,000 – $2,110,000"
+  "estimateLow": 1885000,
+  "estimateHigh": 2479000,
+  "estimateRange": "$1,885,000 – $2,479,000"
 }
 ```
 

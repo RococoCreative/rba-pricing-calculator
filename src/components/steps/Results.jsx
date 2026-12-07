@@ -10,7 +10,7 @@ import { generateEstimatePdf } from '../../lib/generateEstimatePdf.js';
 const DISCOVERY_CALL_URL = import.meta.env.VITE_DISCOVERY_CALL_URL || '';
 
 const DISCLAIMER =
-  'This estimate is based on current regional market averages and your selected specifications. Final pricing requires a full scope review and site assessment.';
+  'This estimate is based on current regional market averages and your selected specifications. Figures are in Canadian dollars before HST. Final pricing requires a full scope review and site assessment.';
 
 /* Results: unlocked range over the chosen style's photo, the $/sq ft math
  * behind it, a summary of the answers, and CTAs.

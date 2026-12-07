@@ -91,7 +91,7 @@ check('every market has a sales rep', Object.values(markets).every((m) => !!reps
 const images = [
   ...Object.values(styles).flatMap((s) => Object.values(s.image)),
   ...Object.values(selectionLevels).map((l) => l.image),
-  ...Object.values(addOns).map((a) => a.image).filter(Boolean),
+  ...Object.values(addOns).flatMap((a) => (typeof a.image === 'object' ? Object.values(a.image) : [a.image])).filter(Boolean),
   ...Object.values(projectTypes).map((p) => p.image),
   ...Object.values(markets).map((m) => m.image),
   ...Object.values(reps).map((r) => r.photo),
@@ -99,8 +99,11 @@ const images = [
 ];
 const missing = images.filter((p) => !fs.existsSync(new URL(`../../public/${p}`, import.meta.url)));
 check('every configured image file exists', missing.length === 0, missing.join(', '));
-check('band label formats', bandLabel('select', 'gta') === '$550–$700' && bandLabel('luxury', 'gta') === '$700+',
-  `${bandLabel('select', 'gta')} / ${bandLabel('luxury', 'gta')}`);
+check('bands match the rates sheet (500 / 650 / 900 / 1,130)',
+  bandLabel('premium', 'gta') === '$500–$650' && bandLabel('select', 'gta') === '$650–$900' &&
+  bandLabel('luxury', 'cottage') === '$900–$1,130',
+  `${bandLabel('premium', 'gta')} / ${bandLabel('select', 'gta')} / ${bandLabel('luxury', 'cottage')}`);
+check('landscaping uses the rates sheet allowance', addOns.landscaping.low === 15000 && addOns.landscaping.high === 75000);
 
 // ---------------------------------------------------------------------------
 // Case 6: question flow and track branching
@@ -118,8 +121,16 @@ const addOnsFor = (location) =>
   getQuestions({ projectType: 'newHome', location }).find((q) => q.id === 'add_ons').options.map((o) => o.key);
 check('GTA add-ons exclude boathouse and dock',
   !addOnsFor('torontoCore').includes('boathouse') && !addOnsFor('torontoCore').includes('dock'));
-check('cottage add-ons include bunkie, boathouse, dock, inclinator',
-  ['bunkie', 'boathouse', 'dock', 'inclinator'].every((k) => addOnsFor('muskoka').includes(k)));
+check('cottage add-ons include bunkie, boathouse, dock, landscaping (no inclinator)',
+  ['bunkie', 'boathouse', 'dock', 'landscaping'].every((k) => addOnsFor('muskoka').includes(k)) &&
+  !addOnsFor('muskoka').includes('inclinator'));
+const landscapingTile = (location) =>
+  getQuestions({ projectType: 'newHome', location }).find((q) => q.id === 'add_ons').options.find((o) => o.key === 'landscaping');
+check('landscaping is on both tracks with its own photo',
+  landscapingTile('torontoCore').label === 'Hard/Soft Landscaping' &&
+  typeof landscapingTile('muskoka').image === 'string' &&
+  landscapingTile('torontoCore').image !== landscapingTile('muskoka').image);
+check('each track shows eight add-ons', addOnsFor('torontoCore').length === 8 && addOnsFor('muskoka').length === 8);
 const styleImg = (location) =>
   getQuestions({ projectType: 'newHome', location }).find((q) => q.id === 'style').options[0].image;
 check('style photos differ by track', styleImg('torontoCore') !== styleImg('muskoka'));
